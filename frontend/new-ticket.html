@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>New Ticket · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+  <style>
+    .nt-wrap { max-width: 860px; margin: 0 auto; }
+    .nt-hero {
+      display: flex; align-items: center; gap: 16px;
+      padding: 20px 24px; margin-bottom: 20px;
+      background: linear-gradient(135deg, rgba(99,102,241,.18), rgba(56,189,248,.12));
+      border: 1px solid var(--border); border-radius: var(--radius);
+    }
+    .nt-hero .nt-icon {
+      width: 48px; height: 48px; border-radius: 12px; display: grid; place-items: center;
+      background: var(--primary); color: #fff; font-size: 24px; font-weight: 700;
+    }
+    .nt-hero h2 { margin: 0 0 4px; }
+    .nt-hero p { margin: 0; color: var(--muted); font-size: 14px; }
+    .nt-grid { display: grid; grid-template-columns: 2fr 1fr; gap: 20px; }
+    @media (max-width: 820px) { .nt-grid { grid-template-columns: 1fr; } }
+    .nt-tips { font-size: 13px; color: var(--muted); line-height: 1.6; }
+    .nt-tips h4 { color: var(--text); margin: 0 0 10px; font-size: 14px; }
+    .nt-tips li { margin-bottom: 6px; }
+    .priority-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+    .priority-pick label {
+      cursor: pointer; padding: 10px; border: 1px solid var(--border);
+      border-radius: 10px; text-align: center; font-size: 13px; text-transform: capitalize;
+      background: var(--panel-2); transition: all .15s;
+    }
+    .priority-pick input { display: none; }
+    .priority-pick input:checked + span { color: #fff; }
+    .priority-pick label:has(input:checked) { border-color: var(--primary); background: rgba(99,102,241,.15); }
+    .char-count { font-size: 12px; color: var(--muted); text-align: right; margin-top: 4px; }
+    .nt-actions { display: flex; justify-content: space-between; align-items: center; margin-top: 20px; gap: 12px; flex-wrap: wrap; }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main>
+      <header class="topbar" id="topbar"></header>
+      <section class="content">
+        <div class="nt-wrap">
+          <div class="nt-hero">
+            <div class="nt-icon">＋</div>
+            <div>
+              <h2>Create a new ticket</h2>
+              <p>Describe your issue and our team will get back to you as soon as possible.</p>
+            </div>
+          </div>
+
+          <div id="alert" class="alert"></div>
+
+          <div class="nt-grid">
+            <div class="panel">
+              <form id="ticketForm">
+                <div class="form-group">
+                  <label>Subject *</label>
+                  <input id="title" required maxlength="200" placeholder="Briefly summarise the issue" />
+                </div>
+
+                <div class="row">
+                  <div class="form-group grow">
+                    <label>Category</label>
+                    <select id="category">
+                      <option value="general">General</option>
+                      <option value="technical">Technical</option>
+                      <option value="billing">Billing</option>
+                      <option value="account">Account</option>
+                      <option value="feature-request">Feature request</option>
+                      <option value="bug">Bug</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Priority</label>
+                  <div class="priority-pick">
+                    <label><input type="radio" name="priority" value="low"><span>Low</span></label>
+                    <label><input type="radio" name="priority" value="medium" checked><span>Medium</span></label>
+                    <label><input type="radio" name="priority" value="high"><span>High</span></label>
+                    <label><input type="radio" name="priority" value="urgent"><span>Urgent</span></label>
+                  </div>
+                </div>
+
+                <div class="form-group">
+                  <label>Description *</label>
+                  <textarea id="description" required maxlength="5000" rows="8"
+                    placeholder="Provide as much detail as possible: steps to reproduce, expected vs actual result, screenshots links, etc."></textarea>
+                  <div class="char-count"><span id="charCount">0</span> / 5000</div>
+                </div>
+
+                <div class="nt-actions">
+                  <a href="tickets.html" class="btn btn-ghost">← Cancel</a>
+                  <div class="row">
+                    <button type="reset" class="btn btn-ghost">Clear</button>
+                    <button type="submit" class="btn" id="submitBtn">Submit ticket</button>
+                  </div>
+                </div>
+              </form>
+            </div>
+
+            <div class="panel nt-tips">
+              <h4>💡 Writing a great ticket</h4>
+              <ul>
+                <li><strong>Be specific</strong> — one issue per ticket.</li>
+                <li><strong>Steps to reproduce</strong> — what did you do?</li>
+                <li><strong>Expected vs actual</strong> — what should happen vs what did.</li>
+                <li><strong>Environment</strong> — browser, device, OS.</li>
+                <li><strong>Attachments</strong> — paste links to screenshots.</li>
+              </ul>
+              <hr style="border: none; border-top: 1px solid var(--border); margin: 14px 0;" />
+              <h4>🚦 Priority guide</h4>
+              <ul>
+                <li><strong>Urgent</strong> — service down, blocking work.</li>
+                <li><strong>High</strong> — major feature broken.</li>
+                <li><strong>Medium</strong> — normal issues.</li>
+                <li><strong>Low</strong> — cosmetic or minor.</li>
+              </ul>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar('tickets');
+    renderTopbar('New Ticket');
+
+    const form = document.getElementById('ticketForm');
+    const alertEl = document.getElementById('alert');
+    const desc = document.getElementById('description');
+    const charCount = document.getElementById('charCount');
+    const submitBtn = document.getElementById('submitBtn');
+
+    desc.addEventListener('input', () => { charCount.textContent = desc.value.length; });
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); hideAlert(alertEl);
+      const priority = document.querySelector('input[name="priority"]:checked')?.value || 'medium';
+      const payload = {
+        title: form.title.value.trim(),
+        description: desc.value.trim(),
+        priority,
+        category: form.category.value,
+      };
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Submitting…';
+      try {
+        const t = await api('/tickets', { method: 'POST', body: payload });
+        showAlert(alertEl, `Ticket #${t.id} created successfully. Redirecting…`, 'success');
+        setTimeout(() => { location.href = `tickets.html?id=${t.id}`; }, 800);
+      } catch (err) {
+        showAlert(alertEl, err.message);
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Submit ticket';
+      }
+    });
+  </script>
+</body>
+</html>

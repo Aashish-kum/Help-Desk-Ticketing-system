@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Tickets · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main>
+      <header class="topbar" id="topbar"></header>
+      <section class="content">
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Your tickets</h3>
+            <a class="btn" href="new-ticket.html">+ New ticket</a>
+          </div>
+          <div class="row" style="margin-bottom:14px">
+            <input class="grow" id="q" placeholder="Search title, description, or ID…" />
+            <select id="statusFilter">
+              <option value="">All statuses</option>
+              <option value="open">Open</option>
+              <option value="in-progress">In progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+          <table class="table">
+            <thead><tr>
+              <th>ID</th><th>Title</th><th>Priority</th><th>Status</th><th>Updated</th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div class="empty" id="empty" style="display:none">No tickets match.</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: create / edit ticket -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">New ticket</h3>
+        <button class="icon-btn" id="closeModal">×</button>
+      </div>
+      <div id="modalAlert" class="alert"></div>
+      <form id="ticketForm">
+        <input type="hidden" id="ticketId" />
+        <div class="form-group">
+          <label>Title *</label>
+          <input id="title" required maxlength="200" />
+        </div>
+        <div class="row">
+          <div class="form-group grow">
+            <label>Priority</label>
+            <select id="priority">
+              <option value="low">Low</option>
+              <option value="medium" selected>Medium</option>
+              <option value="high">High</option>
+              <option value="urgent">Urgent</option>
+            </select>
+          </div>
+          <div class="form-group grow" id="statusField" style="display:none">
+            <label>Status</label>
+            <select id="status">
+              <option value="open">Open</option>
+              <option value="in-progress">In progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+          <div class="form-group grow">
+            <label>Category</label>
+            <input id="category" placeholder="general" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Description *</label>
+          <textarea id="description" required maxlength="5000"></textarea>
+        </div>
+
+        <div id="historyBlock" class="history" style="display:none">
+          <strong>History</strong>
+          <div id="history"></div>
+        </div>
+
+        <div class="row" style="margin-top:16px; justify-content:flex-end">
+          <button type="button" class="btn btn-danger" id="deleteBtn" style="display:none">Delete</button>
+          <button type="button" class="btn btn-ghost" id="cancelBtn">Cancel</button>
+          <button type="submit" class="btn" id="saveBtn">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar('tickets');
+    renderTopbar('Tickets');
+
+    const rows = document.getElementById('rows');
+    const empty = document.getElementById('empty');
+    const q = document.getElementById('q');
+    const statusFilter = document.getElementById('statusFilter');
+
+    const modal = document.getElementById('modal');
+    const form = document.getElementById('ticketForm');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalAlert = document.getElementById('modalAlert');
+    const statusField = document.getElementById('statusField');
+    const deleteBtn = document.getElementById('deleteBtn');
+    const historyBlock = document.getElementById('historyBlock');
+    const historyEl = document.getElementById('history');
+
+    function openModal(t) {
+      hideAlert(modalAlert);
+      form.reset();
+      if (t) {
+        modalTitle.textContent = `Ticket #${t.id}`;
+        form.ticketId.value = t.id;
+        form.title.value = t.title;
+        form.description.value = t.description;
+        form.priority.value = t.priority;
+        form.category.value = t.category || '';
+        form.status.value = t.status;
+        statusField.style.display = 'block';
+        deleteBtn.style.display = 'inline-flex';
+        historyBlock.style.display = 'block';
+        historyEl.innerHTML = (t.history || []).map(h =>
+          `<div class="history-item">• ${new Date(h.at).toLocaleString()} — ${escapeHtml(h.action)} (${escapeHtml(h.by)})</div>`
+        ).join('');
+      } else {
+        modalTitle.textContent = 'New ticket';
+        form.ticketId.value = '';
+        statusField.style.display = 'none';
+        deleteBtn.style.display = 'none';
+        historyBlock.style.display = 'none';
+      }
+      modal.classList.add('show');
+    }
+    function closeModal() { modal.classList.remove('show'); }
+
+    // "+ New ticket" now navigates to new-ticket.html
+    document.getElementById('closeModal').onclick = closeModal;
+    document.getElementById('cancelBtn').onclick = closeModal;
+
+    async function load() {
+      try {
+        const params = new URLSearchParams();
+        if (q.value.trim()) params.set('q', q.value.trim());
+        if (statusFilter.value) params.set('status', statusFilter.value);
+        const list = await api('/tickets' + (params.toString() ? `?${params}` : ''));
+        if (!list.length) { rows.innerHTML = ''; empty.style.display = 'block'; return; }
+        empty.style.display = 'none';
+        rows.innerHTML = list.map(t => `
+          <tr data-id="${t.id}">
+            <td>#${t.id}</td>
+            <td>${escapeHtml(t.title)}</td>
+            <td><span class="badge ${t.priority}">${t.priority}</span></td>
+            <td><span class="badge ${t.status}">${t.status}</span></td>
+            <td>${new Date(t.updatedAt).toLocaleString()}</td>
+          </tr>
+        `).join('');
+        rows.querySelectorAll('tr').forEach(tr => {
+          tr.onclick = async () => {
+            const t = await api(`/tickets/${tr.dataset.id}`);
+            openModal(t);
+          };
+        });
+      } catch (err) {
+        if (err.status === 401) return logout();
+        alert(err.message);
+      }
+    }
+
+    q.addEventListener('input', () => { clearTimeout(window._t); window._t = setTimeout(load, 250); });
+    statusFilter.addEventListener('change', load);
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); hideAlert(modalAlert);
+      const id = form.ticketId.value;
+      const payload = {
+        title: form.title.value.trim(),
+        description: form.description.value.trim(),
+        priority: form.priority.value,
+        category: form.category.value.trim() || 'general',
+      };
+      if (id) payload.status = form.status.value;
+      try {
+        if (id) await api(`/tickets/${id}`, { method: 'PUT', body: payload });
+        else await api('/tickets', { method: 'POST', body: payload });
+        closeModal(); load();
+      } catch (err) { showAlert(modalAlert, err.message); }
+    });
+
+    deleteBtn.addEventListener('click', async () => {
+      const id = form.ticketId.value;
+      if (!id || !confirm('Delete this ticket?')) return;
+      try {
+        await api(`/tickets/${id}`, { method: 'DELETE' });
+        closeModal(); load();
+      } catch (err) { showAlert(modalAlert, err.message); }
+    });
+
+    // Deep link ?id=...
+    const params = new URLSearchParams(location.search);
+    if (params.get('id')) {
+      api(`/tickets/${params.get('id')}`).then(openModal).catch(() => {});
+    }
+
+    load();
+  </script>
+</body>
+</html>

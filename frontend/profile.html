@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Profile · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main>
+      <header class="topbar" id="topbar"></header>
+      <section class="content">
+        <div class="panel" style="max-width:640px">
+          <div class="panel-header"><h3>Your profile</h3></div>
+          <div id="alert" class="alert"></div>
+          <form id="profileForm">
+            <div class="form-group">
+              <label>Username</label>
+              <input id="username" disabled />
+            </div>
+            <div class="row">
+              <div class="form-group grow">
+                <label>Full name</label>
+                <input id="fullName" />
+              </div>
+              <div class="form-group grow">
+                <label>Email</label>
+                <input type="email" id="email" />
+              </div>
+            </div>
+            <div class="form-group">
+              <label>Member since</label>
+              <input id="createdAt" disabled />
+            </div>
+            <button class="btn" type="submit">Save profile</button>
+          </form>
+        </div>
+
+        <div class="panel" style="max-width:640px">
+          <div class="panel-header"><h3>Change password</h3></div>
+          <div id="pwAlert" class="alert"></div>
+          <form id="pwForm">
+            <div class="form-group">
+              <label>Current password</label>
+              <input type="password" id="currentPassword" required />
+            </div>
+            <div class="form-group">
+              <label>New password</label>
+              <input type="password" id="newPassword" required minlength="6" />
+            </div>
+            <button class="btn" type="submit">Update password</button>
+          </form>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar('profile');
+    renderTopbar('Profile');
+
+    const form = document.getElementById('profileForm');
+    const alertEl = document.getElementById('alert');
+    const pwForm = document.getElementById('pwForm');
+    const pwAlert = document.getElementById('pwAlert');
+
+    (async function () {
+      try {
+        const me = await api('/users/me');
+        form.username.value = me.username;
+        form.fullName.value = me.fullName || '';
+        form.email.value = me.email || '';
+        form.createdAt.value = new Date(me.createdAt).toLocaleString();
+      } catch (err) { if (err.status === 401) logout(); }
+    })();
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); hideAlert(alertEl);
+      try {
+        const me = await api('/users/me', {
+          method: 'PUT',
+          body: { fullName: form.fullName.value, email: form.email.value },
+        });
+        setSession(getToken(), { ...getUser(), ...me });
+        showAlert(alertEl, 'Profile updated.', 'success');
+        renderTopbar('Profile');
+      } catch (err) { showAlert(alertEl, err.message); }
+    });
+
+    pwForm.addEventListener('submit', async (e) => {
+      e.preventDefault(); hideAlert(pwAlert);
+      try {
+        await api('/users/me', {
+          method: 'PUT',
+          body: {
+            currentPassword: pwForm.currentPassword.value,
+            newPassword: pwForm.newPassword.value,
+          },
+        });
+        pwForm.reset();
+        showAlert(pwAlert, 'Password updated.', 'success');
+      } catch (err) { showAlert(pwAlert, err.message); }
+    });
+  </script>
+</body>
+</html>

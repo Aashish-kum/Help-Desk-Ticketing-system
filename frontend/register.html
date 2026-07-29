@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Sign up · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="brand-badge">HD</div>
+        <div>HelpDesk</div>
+      </div>
+      <h1>Create your account</h1>
+      <p class="subtitle">Set a security question so you can reset your password later.</p>
+
+      <div id="alert" class="alert"></div>
+
+      <form id="regForm">
+        <div class="form-group">
+          <label>Username *</label>
+          <input id="username" required minlength="3" />
+        </div>
+        <div class="row">
+          <div class="form-group grow">
+            <label>Full name</label>
+            <input id="fullName" />
+          </div>
+          <div class="form-group grow">
+            <label>Email</label>
+            <input type="email" id="email" />
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Password *</label>
+          <input type="password" id="password" required minlength="6" />
+        </div>
+        <div class="form-group">
+          <label>Security question *</label>
+          <select id="securityQuestion" required>
+            <option value="">Choose one…</option>
+            <option>What is your favorite color?</option>
+            <option>What was the name of your first pet?</option>
+            <option>What city were you born in?</option>
+            <option>What is your mother's maiden name?</option>
+            <option>What was the model of your first car?</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Security answer *</label>
+          <input id="securityAnswer" required />
+        </div>
+        <button class="btn btn-block" id="submitBtn" type="submit">Create account</button>
+      </form>
+
+      <div class="auth-footer">Already have an account? <a href="index.html">Sign in</a></div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    const form = document.getElementById('regForm');
+    const alertEl = document.getElementById('alert');
+    const btn = document.getElementById('submitBtn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert(alertEl);
+      btn.disabled = true;
+      try {
+        await api('/auth/register', {
+          method: 'POST', auth: false,
+          body: {
+            username: form.username.value.trim(),
+            password: form.password.value,
+            email: form.email.value.trim(),
+            fullName: form.fullName.value.trim(),
+            securityQuestion: form.securityQuestion.value,
+            securityAnswer: form.securityAnswer.value,
+          },
+        });
+        showAlert(alertEl, 'Account created! Redirecting to sign in…', 'success');
+        setTimeout(() => location.href = 'index.html', 900);
+      } catch (err) {
+        showAlert(alertEl, err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

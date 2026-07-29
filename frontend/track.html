@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Track ticket · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main>
+      <header class="topbar" id="topbar"></header>
+      <section class="content">
+        <div class="panel">
+          <div class="panel-header"><h3>Check ticket status</h3></div>
+          <form id="trackForm" class="row">
+            <input class="grow" id="tid" placeholder="Ticket ID (e.g. A1B2C3D4)" required />
+            <button class="btn" type="submit">Track</button>
+          </form>
+          <div id="alert" class="alert" style="margin-top:14px"></div>
+          <div id="result" style="margin-top:18px"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar('track');
+    renderTopbar('Track ticket');
+
+    const form = document.getElementById('trackForm');
+    const alertEl = document.getElementById('alert');
+    const result = document.getElementById('result');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); hideAlert(alertEl); result.innerHTML = '';
+      try {
+        const t = await api(`/tickets/track/${encodeURIComponent(form.tid.value.trim().toUpperCase())}`);
+        result.innerHTML = `
+          <h3 style="margin:0 0 6px">#${t.id} — ${escapeHtml(t.title)}</h3>
+          <div style="margin-bottom:10px">
+            <span class="badge ${t.status}">${t.status}</span>
+            <span class="badge ${t.priority}" style="margin-left:6px">${t.priority}</span>
+          </div>
+          <p style="color:var(--muted); white-space:pre-wrap">${escapeHtml(t.description)}</p>
+          <div class="history">
+            <strong>History</strong>
+            ${(t.history || []).map(h =>
+              `<div class="history-item">• ${new Date(h.at).toLocaleString()} — ${escapeHtml(h.action)} (${escapeHtml(h.by)})</div>`
+            ).join('')}
+          </div>
+        `;
+      } catch (err) { showAlert(alertEl, err.message); }
+    });
+  </script>
+</body>
+</html>

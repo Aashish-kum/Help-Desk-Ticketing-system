@@ -1,0 +1,254 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Admin · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main>
+      <header class="topbar" id="topbar"></header>
+      <section class="content">
+        <!-- Global stats -->
+        <div class="stat-grid" id="stats"></div>
+
+        <!-- All tickets -->
+        <div class="panel">
+          <div class="panel-header">
+            <h3>All tickets</h3>
+          </div>
+          <div class="row" style="margin-bottom:14px">
+            <input class="grow" id="q" placeholder="Search title, description, or ID…" />
+            <select id="statusFilter">
+              <option value="">All statuses</option>
+              <option value="open">Open</option>
+              <option value="in-progress">In progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+          <table class="table">
+            <thead><tr>
+              <th>ID</th><th>Title</th><th>Requester</th><th>Assignee</th>
+              <th>Priority</th><th>Status</th><th>Updated</th>
+            </tr></thead>
+            <tbody id="rows"></tbody>
+          </table>
+          <div class="empty" id="empty" style="display:none">No tickets found.</div>
+        </div>
+
+        <!-- Users -->
+        <div class="panel">
+          <div class="panel-header"><h3>Users</h3></div>
+          <table class="table">
+            <thead><tr>
+              <th>Username</th><th>Full name</th><th>Email</th><th>Role</th><th>Joined</th>
+            </tr></thead>
+            <tbody id="userRows"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Modal: admin edit / assign ticket -->
+  <div class="modal-backdrop" id="modal">
+    <div class="modal">
+      <div class="modal-header">
+        <h3 id="modalTitle">Ticket</h3>
+        <button class="icon-btn" id="closeModal">×</button>
+      </div>
+      <div id="modalAlert" class="alert"></div>
+      <form id="ticketForm">
+        <input type="hidden" id="ticketId" />
+        <div class="form-group">
+          <label>Title</label>
+          <input id="title" required maxlength="200" />
+        </div>
+        <div class="row">
+          <div class="form-group grow">
+            <label>Priority</label>
+            <select id="priority">
+              <option value="low">Low</option><option value="medium">Medium</option>
+              <option value="high">High</option><option value="urgent">Urgent</option>
+            </select>
+          </div>
+          <div class="form-group grow">
+            <label>Status</label>
+            <select id="status">
+              <option value="open">Open</option>
+              <option value="in-progress">In progress</option>
+              <option value="resolved">Resolved</option>
+              <option value="closed">Closed</option>
+            </select>
+          </div>
+          <div class="form-group grow">
+            <label>Assign to</label>
+            <select id="assigneeId" class="assignee-select">
+              <option value="">— Unassigned —</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label>Description</label>
+          <textarea id="description" required maxlength="5000"></textarea>
+        </div>
+        <div id="historyBlock" class="history">
+          <strong>History</strong>
+          <div id="history"></div>
+        </div>
+        <div class="row" style="margin-top:16px; justify-content:flex-end">
+          <button type="button" class="btn btn-danger" id="deleteBtn">Delete</button>
+          <button type="button" class="btn btn-ghost" id="cancelBtn">Cancel</button>
+          <button type="submit" class="btn">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    requireAuth();
+    // Client-side role gate. Server enforces this too.
+    if (getUser()?.role !== 'admin') { location.href = 'dashboard.html'; }
+    renderSidebar('admin');
+    renderTopbar('Admin');
+
+    const rows = document.getElementById('rows');
+    const empty = document.getElementById('empty');
+    const q = document.getElementById('q');
+    const statusFilter = document.getElementById('statusFilter');
+    const userRows = document.getElementById('userRows');
+
+    const modal = document.getElementById('modal');
+    const form = document.getElementById('ticketForm');
+    const modalAlert = document.getElementById('modalAlert');
+    const modalTitle = document.getElementById('modalTitle');
+    const historyEl = document.getElementById('history');
+
+    let users = [];
+
+    function assigneeOptions(selected) {
+      return `<option value="">— Unassigned —</option>` + users.map(u =>
+        `<option value="${u.id}" ${u.id === selected ? 'selected' : ''}>${escapeHtml(u.username)}${u.role === 'admin' ? ' (admin)' : ''}</option>`
+      ).join('');
+    }
+
+    async function loadStats() {
+      const s = await api('/tickets/stats');
+      const cards = [
+        { key: 'total', label: 'Total', cls: 'total' },
+        { key: 'open', label: 'Open', cls: 'open' },
+        { key: 'in-progress', label: 'In progress', cls: 'in-progress' },
+        { key: 'resolved', label: 'Resolved', cls: 'resolved' },
+        { key: 'closed', label: 'Closed', cls: 'closed' },
+      ];
+      document.getElementById('stats').innerHTML = cards.map(c =>
+        `<div class="stat-card ${c.cls}"><div class="stat-label">${c.label}</div><div class="stat-value">${s[c.key] ?? 0}</div></div>`
+      ).join('');
+    }
+
+    async function loadUsers() {
+      users = await api('/users');
+      userRows.innerHTML = users.map(u => `
+        <tr>
+          <td>${escapeHtml(u.username)}</td>
+          <td>${escapeHtml(u.fullName || '')}</td>
+          <td>${escapeHtml(u.email || '')}</td>
+          <td>
+            <select data-id="${u.id}" class="role-select">
+              <option value="user" ${u.role === 'user' ? 'selected' : ''}>user</option>
+              <option value="admin" ${u.role === 'admin' ? 'selected' : ''}>admin</option>
+            </select>
+          </td>
+          <td>${new Date(u.createdAt).toLocaleDateString()}</td>
+        </tr>
+      `).join('');
+      userRows.querySelectorAll('.role-select').forEach(sel => {
+        sel.onchange = async () => {
+          try {
+            await api(`/users/${sel.dataset.id}/role`, { method: 'PUT', body: { role: sel.value } });
+          } catch (err) { alert(err.message); loadUsers(); }
+        };
+      });
+    }
+
+    async function loadTickets() {
+      const params = new URLSearchParams();
+      if (q.value.trim()) params.set('q', q.value.trim());
+      if (statusFilter.value) params.set('status', statusFilter.value);
+      const list = await api('/tickets' + (params.toString() ? `?${params}` : ''));
+      if (!list.length) { rows.innerHTML = ''; empty.style.display = 'block'; return; }
+      empty.style.display = 'none';
+      rows.innerHTML = list.map(t => `
+        <tr data-id="${t.id}">
+          <td>#${t.id}</td>
+          <td>${escapeHtml(t.title)}</td>
+          <td>${escapeHtml(t.username)}</td>
+          <td>${escapeHtml(t.assigneeUsername || '—')}</td>
+          <td><span class="badge ${t.priority}">${t.priority}</span></td>
+          <td><span class="badge ${t.status}">${t.status}</span></td>
+          <td>${new Date(t.updatedAt).toLocaleString()}</td>
+        </tr>
+      `).join('');
+      rows.querySelectorAll('tr').forEach(tr => {
+        tr.onclick = async () => openModal(await api(`/tickets/${tr.dataset.id}`));
+      });
+    }
+
+    function openModal(t) {
+      hideAlert(modalAlert);
+      modalTitle.textContent = `Ticket #${t.id} — ${t.username}`;
+      form.ticketId.value = t.id;
+      form.title.value = t.title;
+      form.description.value = t.description;
+      form.priority.value = t.priority;
+      form.status.value = t.status;
+      document.getElementById('assigneeId').innerHTML = assigneeOptions(t.assigneeId);
+      historyEl.innerHTML = (t.history || []).map(h =>
+        `<div class="history-item">• ${new Date(h.at).toLocaleString()} — ${escapeHtml(h.action)} (${escapeHtml(h.by)})</div>`
+      ).join('');
+      modal.classList.add('show');
+    }
+    const closeModal = () => modal.classList.remove('show');
+    document.getElementById('closeModal').onclick = closeModal;
+    document.getElementById('cancelBtn').onclick = closeModal;
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault(); hideAlert(modalAlert);
+      try {
+        await api(`/tickets/${form.ticketId.value}`, {
+          method: 'PUT',
+          body: {
+            title: form.title.value.trim(),
+            description: form.description.value.trim(),
+            priority: form.priority.value,
+            status: form.status.value,
+            assigneeId: document.getElementById('assigneeId').value || null,
+          },
+        });
+        closeModal(); loadTickets(); loadStats();
+      } catch (err) { showAlert(modalAlert, err.message); }
+    });
+
+    document.getElementById('deleteBtn').onclick = async () => {
+      if (!confirm('Permanently delete this ticket?')) return;
+      try {
+        await api(`/tickets/${form.ticketId.value}`, { method: 'DELETE' });
+        closeModal(); loadTickets(); loadStats();
+      } catch (err) { showAlert(modalAlert, err.message); }
+    };
+
+    q.addEventListener('input', () => { clearTimeout(window._t); window._t = setTimeout(loadTickets, 250); });
+    statusFilter.addEventListener('change', loadTickets);
+
+    (async () => {
+      try { await loadUsers(); await Promise.all([loadStats(), loadTickets()]); }
+      catch (err) { if (err.status === 401) return logout(); alert(err.message); }
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Reset password · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="brand-badge">HD</div>
+        <div>HelpDesk</div>
+      </div>
+      <h1>Reset your password</h1>
+      <p class="subtitle">Answer your security question to set a new password.</p>
+
+      <div id="alert" class="alert"></div>
+
+      <form id="step1">
+        <div class="form-group">
+          <label>Username</label>
+          <input id="username" required />
+        </div>
+        <button class="btn btn-block" type="submit" id="btn1">Continue</button>
+      </form>
+
+      <form id="step2" style="display:none">
+        <div class="form-group">
+          <label>Security question</label>
+          <input id="question" disabled />
+        </div>
+        <div class="form-group">
+          <label>Your answer</label>
+          <input id="answer" required />
+        </div>
+        <div class="form-group">
+          <label>New password</label>
+          <input type="password" id="newPassword" required minlength="6" />
+        </div>
+        <button class="btn btn-block" type="submit" id="btn2">Update password</button>
+      </form>
+
+      <div class="auth-footer"><a href="index.html">Back to sign in</a></div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    const alertEl = document.getElementById('alert');
+    const s1 = document.getElementById('step1');
+    const s2 = document.getElementById('step2');
+    let username = '';
+
+    s1.addEventListener('submit', async (e) => {
+      e.preventDefault(); hideAlert(alertEl);
+      username = s1.username.value.trim();
+      try {
+        const { securityQuestion } = await api('/auth/forgot/question', {
+          method: 'POST', auth: false, body: { username },
+        });
+        s2.question.value = securityQuestion;
+        s1.style.display = 'none';
+        s2.style.display = 'block';
+      } catch (err) { showAlert(alertEl, err.message); }
+    });
+
+    s2.addEventListener('submit', async (e) => {
+      e.preventDefault(); hideAlert(alertEl);
+      try {
+        await api('/auth/forgot/reset', {
+          method: 'POST', auth: false,
+          body: {
+            username,
+            securityAnswer: s2.answer.value,
+            newPassword: s2.newPassword.value,
+          },
+        });
+        showAlert(alertEl, 'Password updated! Redirecting…', 'success');
+        setTimeout(() => location.href = 'index.html', 900);
+      } catch (err) { showAlert(alertEl, err.message); }
+    });
+  </script>
+</body>
+</html>

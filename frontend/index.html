@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Login · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="auth-wrap">
+    <div class="auth-card">
+      <div class="brand">
+        <div class="brand-badge">HD</div>
+        <div>HelpDesk</div>
+      </div>
+      <h1>Welcome back</h1>
+      <p class="subtitle">Sign in with your username to manage your tickets.</p>
+
+      <div id="alert" class="alert"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label for="username">Username</label>
+          <input id="username" name="username" autocomplete="username" required minlength="3" />
+        </div>
+        <div class="form-group">
+          <label for="password">Password</label>
+          <input type="password" id="password" name="password" autocomplete="current-password" required minlength="6" />
+        </div>
+        <button class="btn btn-block" type="submit" id="submitBtn">Sign in</button>
+      </form>
+
+      <div class="auth-footer">
+        <a href="forgot.html">Forgot password?</a> · <a href="register.html">Create an account</a>
+      </div>
+    </div>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    if (getToken()) location.href = 'dashboard.html';
+
+    const form = document.getElementById('loginForm');
+    const alertEl = document.getElementById('alert');
+    const btn = document.getElementById('submitBtn');
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert(alertEl);
+      btn.disabled = true;
+      try {
+        const data = await api('/auth/login', {
+          method: 'POST',
+          auth: false,
+          body: {
+            username: form.username.value.trim(),
+            password: form.password.value,
+          },
+        });
+        setSession(data.token, data.user);
+        location.href = 'dashboard.html';
+      } catch (err) {
+        showAlert(alertEl, err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>

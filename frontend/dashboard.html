@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Dashboard · HelpDesk</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <div class="app">
+    <aside class="sidebar" id="sidebar"></aside>
+    <main>
+      <header class="topbar" id="topbar"></header>
+      <section class="content">
+        <div class="stat-grid" id="stats"></div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Recent tickets</h3>
+            <a class="btn" href="tickets.html">+ New ticket</a>
+          </div>
+          <table class="table">
+            <thead><tr>
+              <th>ID</th><th>Title</th><th>Priority</th><th>Status</th><th>Created</th>
+            </tr></thead>
+            <tbody id="recent"></tbody>
+          </table>
+          <div class="empty" id="empty" style="display:none">No tickets yet. Create your first one!</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="js/api.js"></script>
+  <script>
+    requireAuth();
+    renderSidebar('dashboard');
+    renderTopbar('Dashboard');
+
+    (async function () {
+      try {
+        const [stats, tickets] = await Promise.all([
+          api('/tickets/stats'),
+          api('/tickets'),
+        ]);
+
+        const cards = [
+          { key: 'total', label: 'Total tickets', cls: 'total' },
+          { key: 'open', label: 'Open', cls: 'open' },
+          { key: 'in-progress', label: 'In progress', cls: 'in-progress' },
+          { key: 'resolved', label: 'Resolved', cls: 'resolved' },
+          { key: 'closed', label: 'Closed', cls: 'closed' },
+        ];
+        document.getElementById('stats').innerHTML = cards.map(c => `
+          <div class="stat-card ${c.cls}">
+            <div class="stat-label">${c.label}</div>
+            <div class="stat-value">${stats[c.key] ?? 0}</div>
+          </div>
+        `).join('');
+
+        const tbody = document.getElementById('recent');
+        const empty = document.getElementById('empty');
+        const recent = tickets.slice(0, 6);
+        if (!recent.length) { empty.style.display = 'block'; return; }
+        tbody.innerHTML = recent.map(t => `
+          <tr onclick="location.href='tickets.html?id=${t.id}'">
+            <td>#${t.id}</td>
+            <td>${escapeHtml(t.title)}</td>
+            <td><span class="badge ${t.priority}">${t.priority}</span></td>
+            <td><span class="badge ${t.status}">${t.status}</span></td>
+            <td>${new Date(t.createdAt).toLocaleDateString()}</td>
+          </tr>
+        `).join('');
+      } catch (err) {
+        if (err.status === 401) return logout();
+        alert(err.message);
+      }
+    })();
+  </script>
+</body>
+</html>
